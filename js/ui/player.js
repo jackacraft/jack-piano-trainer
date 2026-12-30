@@ -19,7 +19,7 @@ export class Player {
   get mode() { return this.job.mode; }
   barIndex(t) { let i = 0; while (i + 1 < this.job.bars.length && this.job.bars[i + 1] <= t) i++; return i; }
   arm() {
-    if (!this.job) return; this.halt(); const barOf = t => this.job.first + this.barIndex(t); this.flash.clear(); this.t0 = 0; this.first = 0; this.last = 0;
+    if (!this.job) return; this.halt(); const barOf = t => this.job.first + this.barIndex(t); this.flash.clear(); this.t0 = 0; this.first = 0; this.last = 0; this.nexted = 0;
     if (this.mode === 'time') { this.judge = new TimeJudge(this.job.notes, this.tickMs, this.beatMs, {barOf}); this.vt = -this.countTicks; }
     else { this.judge = new WaitJudge(this.steps, {barOf, canHearWrong: input.mode !== 'mic'}); this.vt = this.steps[0]?.t || 0; }
     this.state = 'ready'; this.listen(); this.on.move?.(); this.dirty = true;
@@ -56,9 +56,16 @@ export class Player {
   mark(m, v) { const now = performance.now(); this.flash.set(m, {c: v === 'wrong' || v === 'octave' ? 'bad' : v === 'late' ? 'l' : v === 'early' ? 'r' : 'ok', until: now + (v === 'wrong' || v === 'octave' ? 450 : 260)}); }
   prompt() { if (this.job.help === 2 && !this.judge.stuck) this.on.say?.('', ''); else this.on.say?.(this.nextWords(), ''); }
   nextWords() { const ns = this.mode === 'wait' && !this.judge.done ? this.steps[this.judge.i].notes : []; if (!ns.length) return ''; const f = ns.map(n => n.f).filter(Boolean); return ns.map(n => this.job.labels?.[n.m] || name(n.m)).join(' + ') + (f.length === ns.length ? ` · finger ${f.join(' + ')}` : ''); }
-  finish() { const r = this.judge.result(); r.ms = this.mode === 'wait' ? this.last - this.first : this.job.len * this.tickMs; r.src = this.src || input.mode; r.count = this.job.notes.length; this.halt(); this.on.say?.(' ', ''); this.on.take?.(r); }
+  finish() { const r = this.judge.result(); r.ms = this.mode === 'wait' ? this.last - this.first : this.job.len * this.tickMs; r.src = this.src || input.mode; r.count = this.job.notes.length; r.nexted = this.nexted; this.halt(); this.on.say?.(' ', ''); this.on.take?.(r); }
 
   /* ---------- moving about ---------- */
+  /** Without a cable the player can say "played it" for themselves: step on to the next note, showing which key it was. */
+  get stepping() { return !!this.job && this.mode === 'wait' && input.mode !== 'midi'; }
+  next() {
+    if (!this.job || this.mode !== 'wait' || this.judge.done || (this.state !== 'ready' && this.state !== 'run') || this.gate) return; const now = performance.now(), ms = this.judge.expected; if (!this.first) this.first = now; this.state = 'run'; this.nexted++; this.last = now; this.dirty = true;
+    for (const m of ms) { this.flash.set(m, {c: 'ok', until: now + (this.job.help ? 650 : 220)}); if (input.mode === 'none') sound.play(m, {vel: 0.55}); }
+    if (this.judge.advance(now) === 'done') return this.finish(); this.listen(); this.on.move?.(); this.prompt();
+  }
   start() { sound.start(); if (!this.job || this.mode !== 'time') return; this.state = 'run'; this.src = input.mode; this.off0 = false; this.t0 = performance.now() + 250 + this.countTicks * this.tickMs; this.clicked = -this.countTicks; this.sounded = -1; this.on.say?.('Wait for the count', ''); this.on.move?.(); }
   restart() { if (!this.job) return; this.arm(); this.on.say?.('Back to the start', ''); }
   redoBar() {
@@ -75,7 +82,7 @@ export class Player {
     const gaps = this.steps.slice(1).map((s, i) => s.t - this.steps[i].t).sort((a, b) => a - b), gap = gaps[Math.floor(gaps.length * 0.25)] || this.job.tpb; this.ppt = Math.max(this.fall / (this.job.tpb * 8), Math.min(38 / gap, this.fall / (gap * 3))); this.dirty = true;
   }
   touch(e) {
-    if (!this.G) return; const r = this.c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top - (this.H - this.KH); if (y < 0) return; e.preventDefault(); const m = keyAt(this.G, x, y, this.KH); this.pointers.set(e.pointerId, m);
+    if (!this.G) return; const r = this.c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top - (this.H - this.KH); if (y < 0) { if (this.stepping) { e.preventDefault(); this.next(); } return; } e.preventDefault(); const m = keyAt(this.G, x, y, this.KH); this.pointers.set(e.pointerId, m);
     sound.play(m); input.emit({on: true, m, vel: 0.7, t: performance.now(), src: 'tap'});
   }
   lift(e) { const m = this.pointers.get(e.pointerId); if (m === undefined) return; this.pointers.delete(e.pointerId); input.emit({on: false, m, vel: 0, t: performance.now(), src: 'tap'}); }
@@ -84,7 +91,7 @@ export class Player {
     if (this.state === 'run' && this.mode === 'time' || this.state === 'demo') this.roll(now);
     else if (this.mode === 'wait' && !this.judge.done) {
       const to = this.steps[this.judge.i]?.t ?? 0, d = to - this.vt; if (Math.abs(d) > 0.05) { this.vt += matchMedia('(prefers-reduced-motion: reduce)').matches ? d : d * 0.24; this.dirty = true; } else this.vt = to;
-      if (this.state === 'run' && this.job.help && !this.judge.stuck && now - this.last > HELP_AFTER) { this.judge.giveHelp(); this.on.say?.(this.nextWords(), 'warn'); this.dirty = true; }
+      if (this.state === 'run' && this.job.help && input.mode !== 'none' && !this.judge.stuck && now - this.last > HELP_AFTER) { this.judge.giveHelp(); this.on.say?.(this.nextWords(), 'warn'); this.dirty = true; }
     }
     for (const [m, f] of this.flash) if (now > f.until) { this.flash.delete(m); this.dirty = true; }
     if (this.dirty || this.state === 'run' && this.mode === 'time' || this.state === 'demo') { this.dirty = false; this.draw(); }

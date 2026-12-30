@@ -98,3 +98,4 @@ test('a two-track MIDI file becomes a piece with two hands', () => {
   const trk = ev => [77, 84, 114, 107, 0, 0, 0, ev.length + 4, ...ev, 0, 255, 47, 0], one = (m, ch) => [0, 0x90 | ch, m, 80, 96, 0x80 | ch, m, 0], file = new Uint8Array([77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96, ...trk([...one(48, 1), ...one(43, 1)]), ...trk([...one(72, 0), ...one(100, 0)])]);
   const p = readMidi(file, 'my_song.mid'); assert.equal(p.title, 'my song'); assert.deepEqual(p.notes.map(n => n.slice(0, 4)), [[0, 12, 48, 1], [0, 12, 72, 0], [12, 12, 43, 1], [12, 12, 88, 0]]); assert.throws(() => readMidi(new Uint8Array(20)), /not a MIDI/);
 });
+test('a lesson skipped once comes back; skipped twice it is left alone', () => { const it = {type: 'lesson', id: 'lesson:101', lesson: 101}; assert.equal(isDone(it, {lessons: {101: {skipped: 1}}}), false); assert.equal(isDone(it, {lessons: {101: {skipped: 2}}}), true); assert.equal(isDone(it, {lessons: {101: {on: 'x'}}}), true); });

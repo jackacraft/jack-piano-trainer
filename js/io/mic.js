@@ -3,7 +3,7 @@
 export const TOP_BACK = 96, TOP_RESTART = 95;
 export class Mic {
   constructor(emit, changed, sound) { this.emit = emit; this.changed = changed; this.sound = sound; this.on = false; this.error = ''; this.level = 0; this.thr = 15; this.rise = 4; this.settle = 220;
-    this.base = new Map(); this.run = new Map(); this.recent = new Map(); this.jump = 2.5; this.loud = -60; this.again = new Set(); this.need = []; this.ahead = []; this.got = new Set(); this.until = 0; this.deaf = 0; }
+    this.base = new Map(); this.run = new Map(); this.recent = new Map(); this.jump = 2.5; this.loud = -60; this.since = 0; this.again = new Set(); this.need = []; this.ahead = []; this.got = new Set(); this.until = 0; this.deaf = 0; }
   async start() {
     if (this.on) return true; const ac = this.sound.start();
     if (!ac || !navigator.mediaDevices?.getUserMedia) { this.error = 'This browser cannot use the microphone.'; this.changed(); return false; }
@@ -15,7 +15,7 @@ export class Mic {
   }
   stop() { this.on = false; cancelAnimationFrame(this.raf); this.stream?.getTracks().forEach(t => t.stop()); this.src?.disconnect(); this.stream = this.src = null; this.base.clear(); this.run.clear(); this.recent.clear(); this.changed(); }
   /** What to listen for now, and what comes next. */
-  expect(need, ahead = []) { const now = performance.now(); for (const m of this.need) if (!need.includes(m) || this.got.has(m)) this.recent.set(m, now); this.need = need; this.ahead = ahead; this.again = new Set(need.filter(m => now - (this.recent.get(m) || -1e9) < 2500)); this.got = new Set(); this.until = now + this.settle; }
+  expect(need, ahead = []) { const now = performance.now(); for (const m of this.need) if (!need.includes(m) || this.got.has(m)) this.recent.set(m, now); this.need = need; this.ahead = ahead; this.again = new Set(need.filter(m => now - (this.recent.get(m) || -1e9) < 2500)); this.got = new Set(); this.until = now + this.settle; this.since = now; }
   mute(ms) { this.deaf = Math.max(this.deaf, performance.now() + ms); }              // while the app itself is making sound
   salience(m) {
     const f0 = 440 * 2 ** ((m - 69) / 12), bw = this.sound.ac.sampleRate / this.an.fftSize, B = this.buf, parts = [], at = i => (B[i] > -140 ? B[i] : -140), peak3 = r => Math.max(at(r - 1), at(r), at(r + 1));
@@ -39,12 +39,13 @@ export class Mic {
     if (!this.on) return; this.raf = requestAnimationFrame(() => this.loop()); this.an.getFloatFrequencyData(this.buf); const now = performance.now(), bw = this.sound.ac.sampleRate / this.an.fftSize; let loud = -140;
     for (let i = Math.round(100 / bw); i < Math.round(4000 / bw); i++) if (this.buf[i] > loud) loud = this.buf[i]; this.level = Math.max(0, Math.min(1, (loud + 95) / 70));
     this.attack(now); if (now < this.deaf) this.until = Math.max(this.until, now + this.settle);
+    const thr = this.thr - Math.max(0, Math.min(4, (now - this.since) / 1000 - 3));                       // the longer it waits, the more easily it is convinced
     const settling = now < this.until, watch = new Set([...this.need, ...this.ahead, TOP_BACK, TOP_RESTART]); for (const m of this.base.keys()) if (!watch.has(m)) { this.base.delete(m); this.run.delete(m); }
     for (const m of watch) {
       const r = this.salience(m), lit = this.need.includes(m), fresh = !lit && now - (this.recent.get(m) || 0) < 600, hold = settling || fresh, was = this.base.get(m);
       const base = r.parts.map((q, i) => (was === undefined ? q.abs : hold ? Math.max(was[i], q.abs) : Math.min(was[i], q.abs))); this.base.set(m, base);
-      const rose = r.own ? r.parts[0].abs - base[0] >= this.rise : r.parts.filter((q, i) => q.abs - base[i] >= this.rise && q.v >= this.thr - 6).length >= Math.min(2, r.parts.length);
-      const enough = (r.own ? r.parts[0].abs : Math.max(-140, ...r.parts.map(q => q.abs))) > -80, ok = !hold && !this.got.has(m) && enough && r.s >= this.thr && r.f >= this.thr - 3 && (rose || (this.again.has(m) && this.struck >= this.until && now - this.struck < 250)) && (lit || this.alone(m));
+      const rose = r.own ? r.parts[0].abs - base[0] >= this.rise : r.parts.filter((q, i) => q.abs - base[i] >= this.rise && q.v >= thr - 6).length >= Math.min(2, r.parts.length);
+      const enough = (r.own ? r.parts[0].abs : Math.max(-140, ...r.parts.map(q => q.abs))) > -80, ok = !hold && !this.got.has(m) && enough && r.s >= (lit ? thr : this.thr) && r.f >= (lit ? thr : this.thr) - 3 && (rose || (this.again.has(m) && this.struck >= this.until && now - this.struck < 250)) && (lit || this.alone(m));
       const seen = ok ? (this.run.get(m) || 0) + 1 : 0; this.run.set(m, seen);
       if (seen >= 3) { this.run.set(m, 0); this.recent.set(m, now); this.loud = Math.max(-70, ...this.trail.map(x => x.lv)); this.got.add(m); this.base.set(m, r.parts.map(q => q.abs)); this.emit({on: true, m, vel: 0.7, t: now, src: 'mic'}); }
     }

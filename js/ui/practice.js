@@ -9,17 +9,17 @@ import {applyTake, dayKey, stageOf, STAGES} from '../core/progress.js'; import {
 export function practiceScreen(opts) {
   let job = opts.job, clean = 0, closed = false, armed = null, helpBefore = 0; const set = store.data.settings;
   const goal = h('div.goal'), sub = h('div.sub'), status = h('p.status', {'aria-live': 'polite'}), chip = h('button.chip', {onclick: () => { opts.onConnect?.(); }}), dots = h('span.dots'), canvas = h('canvas.play', {'aria-label': 'Falling notes above a piano keyboard'}), card = h('div.card', {hidden: true}), wrap = h('div.surface', canvas, card);
-  const b1 = h('button.btn', {onclick: () => player.redoBar()}, 'Redo bar'), b2 = h('button.btn', {onclick: second}), b3 = h('button.btn', {onclick: more}, 'More');
+  const b1 = h('button.btn', {onclick: () => (player.stepping ? player.next() : player.redoBar())}, 'Redo bar'), b2 = h('button.btn', {onclick: second}), b3 = h('button.btn', {onclick: more}, 'More');
   const el = h('section.practice', h('header', h('button.icon', {'aria-label': 'Stop practising', onclick: leave}, '✕'), h('div.titles', goal, sub), chip), wrap, status, h('footer', b1, b2, b3));
   const player = new Player(canvas, {take, move: buttons, say, heard: () => say(ask(), '')});
   player.echo = !!set.echo; player.click = set.click !== false; if (set.awake) wake.on();
-  const unwatch = input.watch(() => { chipText(); if (player.state === 'ready') { if (job.unit && job.stage !== 'review') fresh(); else player.arm(); } });
+  const unwatch = input.watch(() => { chipText(); buttons(); if (player.state === 'ready') { if (job.unit && job.stage !== 'review') fresh(); else player.arm(); } });
 
   function chipText() { const m = input.mode; chip.className = 'chip ' + m; chip.textContent = m === 'midi' ? 'Hearing you' : m === 'mic' ? 'Listening' : 'Connect piano'; }
   function say(text, kind) { status.className = 'status ' + (kind || ''); status.replaceChildren(text ? String(text).trim() : count()); }
   const count = () => (job.need > 1 ? h('span', `${clean} of ${job.need} ${input.mode === 'mic' ? 'done' : 'clean'} `, h('span.pips', Array.from({length: job.need}, (_, i) => h(i < clean ? 'i.on' : 'i')))) : job.help === 2 ? 'From memory' : 'Play the lit keys');
   const ask = () => (job.mode === 'time' ? 'Play any key to start the count' : player.nextWords() || 'Play the lit keys');
-  function buttons() { const demo = player.state === 'demo', run = player.state === 'run' && job.mode === 'time'; b1.textContent = job.mode === 'time' ? 'Restart' : 'Redo bar'; b2.textContent = demo || run ? 'Stop' : job.mode === 'time' ? 'Start' : 'Hear it'; b1.disabled = demo; }
+  function buttons() { const demo = player.state === 'demo', run = player.state === 'run' && job.mode === 'time'; const step = player.stepping; b1.className = 'btn' + (step ? ' primary next' : ''); b1.textContent = step ? 'Next note' : job.mode === 'time' ? 'Restart' : 'Redo bar'; b2.textContent = demo || run ? 'Stop' : job.mode === 'time' ? 'Start' : 'Hear it'; b1.disabled = demo; }
   function second() { if (player.state === 'demo' || (player.state === 'run' && job.mode === 'time')) { player.stop(); say(ask()); } else if (job.mode === 'time') { hideCard(); player.start(); } else { hideCard(); player.demo(); say('Listen', ''); } buttons(); }
   function open(j, keepCard) {
     job = j; clean = j.unit && j.stage && j.stage !== 'review' ? store.data.units[j.unit.id]?.clean || 0 : 0; goal.textContent = [j.where, j.title.includes('hand') ? j.title.toLowerCase() : j.hand === 'both' ? '' : j.hand === 'r' ? 'right hand' : 'left hand'].filter(Boolean).join(', '); sub.textContent = j.piece.drill ? j.title : j.title.includes('hand') ? j.piece.title : `${j.piece.title}, ${j.title.toLowerCase()}`; player.load(j); chipText(); buttons(); if (!keepCard) hideCard(); say(ask()); helpBefore = 0;
@@ -30,7 +30,7 @@ export function practiceScreen(opts) {
   function hideCard() { card.hidden = true; armed = null; player.gate = null; }
   /** A short report over the falling notes. Playing the first note of what comes next presses the main button, so hands stay on the keys. */
   function showCard({head, body, good, main, others = [], hands = true}) {
-    const go = h('button.btn.primary', {onclick: () => { hideCard(); main.do(); }}, main.label); card.className = 'card ' + (good ? 'good' : ''); card.replaceChildren(h('h2', head), body ? h('p', body) : '', h('div.row', go, others.map(o => h('button.btn', {onclick: () => { hideCard(); o.do(); }}, o.label))), hands ? h('p.fine', 'Or just start playing.') : ''); card.hidden = false; go.focus({preventScroll: true});
+    const go = h('button.btn.primary', {onclick: () => { hideCard(); main.do(); }}, main.label); card.className = 'card ' + (good ? 'good' : ''); card.replaceChildren(h('h2', head), body ? h('p', body) : '', h('div.row', go, others.map(o => h('button.btn', {onclick: () => { hideCard(); o.do(); }}, o.label))), hands && input.mode !== 'none' ? h('p.fine', 'Or just start playing.') : ''); card.hidden = false; go.focus({preventScroll: true});
     const from = performance.now() + 900; player.gate = e => { if (performance.now() < from) return true; if (!hands) return true; if (e.src === 'tap') return true; const next = main.preview?.() || job, first = next.notes.filter(n => n.s === next.notes[0].s).map(n => n.m); if (!first.includes(e.m)) return true; hideCard(); main.do(); player.note(e); return true; };
   }
   function log(r) {
@@ -39,17 +39,24 @@ export function practiceScreen(opts) {
   }
   function slipWords(r) { const w = worst(r, job.piece); if (!w) return ''; if (r.mode === 'time') { const parts = [r.missed && `${r.missed} missed`, r.wrong && `${r.wrong} extra`, r.late && `${r.late} late`, r.early && `${r.early} early`].filter(Boolean); return `${w.text}${parts.length ? ` In all: ${parts.join(', ')} of ${r.steps} notes.` : ''}`; } return w.text; }
   function take(r) {
-    if (closed) return; const tapped = r.src === 'tap'; log(r); const w = worst(r, job.piece), again = {label: 'Again', do: () => { player.arm(); say(ask()); }}, onBar = w && !job.drill && !job.back && job.b1 > job.b0 ? [{label: `Fix bar ${barName(job.piece, w.bar)}`, do: () => open(barJob(job.piece, job.level, w.bar, job.hand === 'both' ? w.hand : job.hand, job))}] : [];
+    if (closed) return; const alone = r.src !== 'self' && (r.nexted > 0 || r.src === 'tap' || (r.mode === 'time' && !r.reached && input.mode !== 'midi'));
+    if (alone && job.drill) return finish('done'); if (alone && !job.free) return askPlayer(r); if (!alone) log(r); const w = worst(r, job.piece), again = {label: 'Again', do: () => { player.arm(); say(ask()); }}, onBar = w && !job.drill && !job.back && job.b1 > job.b0 ? [{label: `Fix bar ${barName(job.piece, w.bar)}`, do: () => open(barJob(job.piece, job.level, w.bar, job.hand === 'both' ? w.hand : job.hand, job))}] : [];
     if (job.win) { store.data.wins[job.piece.id] = dayKey(); store.save(); return showCard({head: `That was ${job.piece.title}.`, body: `You just played its opening${r.slips || r.src === 'mic' ? '' : ' without a slip'}. Everything from here adds to it.`, good: true, hands: false, main: {label: opts.nextLabel?.() || 'Next', do: () => finish('done')}, others: [again]}); }
     if (job.free) return showCard({head: r.src === 'mic' && r.clean ? 'Heard every note, start to finish.' : r.clean ? 'Clean, start to finish.' : 'You got to the end.', body: slipWords(r), good: r.clean, main: again, others: [...onBar, {label: opts.doneLabel || 'Done', do: () => finish('done')}]});
-    if (r.clean && !(tapped && job.unit)) clean++; else if (!r.clean) clean = 0;
-    if (job.unit && job.stage) return unitTake(r, again, onBar, tapped);
+    if (r.clean) clean++; else if (!r.clean) clean = 0;
+    if (job.unit && job.stage) return unitTake(r, again, onBar);
     if (clean >= job.need) { if (job.back) { const b = job.back; return showCard({head: 'That bar is fixed.', body: 'Now put it back in its place.', good: true, main: {label: 'Back to the whole part', preview: () => b, do: () => open(b)}}); } return showCard({head: job.drill ? 'That is it.' : fine(r), good: true, hands: false, main: {label: opts.doneLabel || 'Next', do: () => finish('done')}, others: [again]}); }
-    showCard({head: r.clean ? `${fine(r)} ${job.need - clean} more.` : 'Nearly.', body: r.clean ? '' : slipWords(r) || 'Slower is faster here.', good: r.clean, main: again, others: job.back ? [{label: 'Back to the whole part', do: () => open(job.back)}] : opts.canSkip ? [{label: 'Move on', do: () => finish('skip')}] : []});
+    showCard({head: r.clean ? `${fine(r)} ${job.need - clean} more.` : 'Nearly.', body: r.clean ? '' : slipWords(r) || 'Slower is faster here.', good: r.clean, main: again, others: job.back ? [{label: 'Back to the whole part', do: () => open(job.back)}] : opts.skipLabel || opts.canSkip ? [{label: 'Move on', do: () => finish('skip')}] : []});
   }
-  function unitTake(r, again, onBar, tapped) {
+  /** The app could not hear this take, so the player is the judge. */
+  function askPlayer(r) {
+    const judged = ok => take({...r, src: 'self', clean: ok, slips: ok ? 0 : 1, bars: {}}), retry = () => { player.arm(); say(ask()); };
+    const looking = {label: 'Just looking', do: () => finish('skip')};
+    if (job.win) return showCard({head: 'That is how it opens.', body: 'Did you play it on your piano, or are you looking around? Looking around never counts as learned.', hands: false, main: {label: 'I played it', do: () => judged(true)}, others: [looking, {label: 'Again', do: retry}]});
+    showCard({head: r.mode === 'time' ? 'Did you keep up?' : 'How did that go?', body: 'I could not hear all of it, so you decide. Clean means the right notes on your piano, without hunting for them. Looking around does not count.', hands: false, main: {label: 'Clean', do: () => judged(true)}, others: [{label: 'Not yet', do: () => (job.stage === 'review' ? judged(false) : retry())}, looking]});
+  }
+  function unitTake(r, again, onBar) {
     const u = job.unit, id = u.id, before = store.data.units[id];
-    if (tapped) return showCard({head: r.clean ? 'Clean, on the screen.' : 'You got to the end.', body: `${slipWords(r)} Screen taps are for trying things out. Connect your piano and it will count.`.trim(), good: r.clean, main: {label: 'Connect piano', do: () => opts.onConnect?.()}, others: [again, {label: 'Move on', do: () => finish('skip')}], hands: false});
     const {state, event} = applyTake(u, before, {stage: job.stage, clean: r.clean}, dayKey()); if (input.mode === 'mic') state.heard = 'mic'; store.data.units[id] = state; store.save(); clean = state.clean;
     const late = opts.late?.(), onward = {label: opts.nextLabel?.() || 'Next', do: () => finish(event || 'time')}, stop = late ? [onward] : [];
     if (event === 'proven' || event === 'kept') return showCard({head: event === 'proven' ? 'Proven. It stuck.' : 'Still there.', body: `Next check ${when(state.due)}.`, good: true, hands: false, main: onward});
@@ -69,15 +76,16 @@ export function practiceScreen(opts) {
       h('div.field', h('span', 'Notes'), pick('How it plays', [['wait', 'Wait for me'], ['time', 'With the beat']], job.mode, v => { close(); reload({mode: v}); })),
       h('label.field', h('span', 'Metronome'), h('input', {type: 'checkbox', checked: player.click, onchange: e => { player.click = set.click = e.target.checked; store.save(); }})),
       bars.length > 1 && !job.drill ? h('label.field', h('span', 'One bar only'), h('select', {onchange: e => { if (e.target.value) { close(); open(barJob(job.piece, job.level, +e.target.value, job.hand, job.back || job)); } }}, h('option', {value: ''}, 'Choose'), bars.map(b => h('option', {value: b}, `Bar ${barName(job.piece, b)}`)))) : '',
-      h('div.stackrow', h('button.btn', {onclick: () => { close(); hideCard(); player.demo(); say('Listen', ''); buttons(); }}, 'Hear it'), h('button.btn', {onclick: () => { close(); hideCard(); player.restart(); }}, 'Start over'), job.unit && job.stage ? h('button.btn', {onclick: () => { close(); own(); }}, 'I played this clean') : '', opts.canSkip !== false ? h('button.btn', {onclick: () => { close(); finish('skip'); }}, 'Skip for now') : ''),
+      h('div.stackrow', h('button.btn', {onclick: () => { close(); hideCard(); player.demo(); say('Listen', ''); buttons(); }}, 'Hear it'), h('button.btn', {onclick: () => { close(); hideCard(); player.restart(); }}, 'Start over'), player.stepping ? h('button.btn', {onclick: () => { close(); hideCard(); player.redoBar(); }}, 'Redo bar') : player.mode === 'wait' ? h('button.btn', {onclick: () => { close(); hideCard(); player.next(); }}, 'Next note') : '', job.unit && job.stage ? h('button.btn', {onclick: () => { close(); own(); }}, 'I played this clean') : '', h('button.btn', {onclick: () => { close(); finish('skip'); }}, opts.skipLabel || 'Skip for now')),
       job.unit && job.stage ? h('p.fine', '"I played this clean" is for when the app could not hear you. It moves you on by your own word.') : '', h('p.fine', 'On the piano, the top C goes back a bar and the B beside it starts over.'));
   }
   function own() { take({mode: job.mode, src: 'self', clean: true, slips: 0, bars: {}, ms: 0, count: 0, steps: 1}); }
+  const onKey = e => { if (e.key === 'ArrowRight' && !document.querySelector('dialog[open]')) player.next(); }; addEventListener('keydown', onKey);
   function finish(why) { if (closed) return; destroy(); opts.onDone(why); }
   function leave() { destroy(); opts.onExit(); }
-  function destroy() { if (closed) return; closed = true; unwatch(); player.destroy(); wake.off(); }
+  function destroy() { if (closed) return; closed = true; removeEventListener('keydown', onKey); unwatch(); player.destroy(); wake.off(); }
   requestAnimationFrame(() => { if (closed) return; open(job); intro(); });
   /** The first look at a part: what to do, and a way to hear it. */
-  function intro() { const j = job; if (!j.say) return; showCard({head: j.title, body: j.say, main: {label: 'Start', do: () => { player.arm(); say(ask()); }}, others: [{label: 'Hear it first', do: () => { player.demo(); say('Listen', ''); buttons(); }}], hands: true}); }
+  function intro() { const j = job; if (!j.say) return; showCard({head: j.title, body: j.say + (player.stepping ? ` Play each note on your piano, then tap Next note.${input.mode === 'mic' ? ' If I hear it, I move on by myself.' : ''}` : ''), main: {label: 'Start', do: () => { player.arm(); say(ask()); }}, others: [{label: 'Hear it first', do: () => { player.demo(); say('Listen', ''); buttons(); }}, {label: opts.skipLabel || 'Skip', do: () => finish('skip')}], hands: true}); }
   return {el, destroy, player, get job() { return job; }, open};
 }

@@ -96,7 +96,7 @@ canvas.play{display:block;width:100%;height:100%;touch-action:none;position:abso
 .lesson footer{display:flex}.lesson footer .btn{flex:1;padding:10px 6px}.lesson footer .primary{flex:2}.practice footer,.lesson footer{width:100%;max-width:640px;margin:0 auto}
 .card{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(440px,calc(100% - 28px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 14px 40px rgba(5,7,18,.6);max-height:calc(100% - 20px);overflow:auto}
 .card h2{font-size:26px}.card.good h2{color:var(--ok)}.card .row{border:0;padding:4px 0 0;min-height:0;flex-wrap:wrap;gap:10px;cursor:default}.card .btn{flex:1 1 auto}
-.pips{display:inline-flex;gap:5px;margin-left:4px}.pips i{width:10px;height:10px;border-radius:50%;border:2px solid var(--ok)}.pips .on{background:var(--ok)}
+.practice .next{order:3}.pips{display:inline-flex;gap:5px;margin-left:4px}.pips i{width:10px;height:10px;border-radius:50%;border:2px solid var(--ok)}.pips .on{background:var(--ok)}
 .summary{max-width:520px;margin:0 auto;min-height:100dvh;padding:40px 24px;display:flex;flex-direction:column;justify-content:center;gap:18px}.plain{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px}
 
 /* lessons */

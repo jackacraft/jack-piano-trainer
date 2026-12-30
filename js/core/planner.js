@@ -27,7 +27,7 @@ export function buildPath(goal, level, pieces) {
 }
 export function isDone(item, data) {
   if (data.skipped?.includes(item.id)) return true;
-  if (item.type === 'lesson') return !!data.lessons?.[item.lesson];
+  if (item.type === 'lesson') { const l = data.lessons?.[item.lesson]; return !!l && (!l.skipped || l.skipped >= 2); }     // skipped once: offered again another day; skipped twice: left alone
   if (item.type === 'win') return !!data.wins?.[item.pieceId];
   return !!data.units?.[item.id]?.learned;
 }
@@ -57,7 +57,7 @@ export function planSession({path, data, takes, today, minutes = 15, goalId}) {
     return blocks;
   }
   const due = units.filter(x => isDue(states[x.id], today)).slice(0, 2), spot = weakSpots(takes)[0];
-  const warm = [...path].reverse().find(x => x.type === 'lesson' && data.lessons?.[x.lesson] && WARMUPS.has(x.lesson));
+  const warm = [...path].reverse().find(x => x.type === 'lesson' && data.lessons?.[x.lesson] && !data.lessons[x.lesson].skipped && WARMUPS.has(x.lesson));
   if (warm) blocks.push({kind: 'warmup', item: warm, minutes: 2, why: 'Something easy, to loosen your hands.'});
   for (const x of due) blocks.push({kind: 'review', item: x, minutes: 1, why: 'You learned this on another day. Check it stuck.'});
   if (spot) blocks.push({kind: 'fix', spot, minutes: 3, why: 'This bar slipped most last time.'});
