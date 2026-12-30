@@ -51,7 +51,7 @@ const MAX_STEPS = 28;
 const sameNotes = (a, b) => a.length === b.length && a.every((n, i) => n.s === b[i].s && n.m === b[i].m && n.h === b[i].h);
 /** Practice units: each section of the piece, cut into parts of about MAX_STEPS moments, then the section joined up. */
 export function buildUnits(piece, level = 'full') {
-  const units = [];
+  const units = [], known = [];
   for (const sec of piece.sections) {
     const parts = [];
     let from = sec.b0;
@@ -63,7 +63,7 @@ export function buildUnits(piece, level = 'full') {
     const lastTiny = parts.length > 1 && stepsOf(slice(piece, ...parts.at(-1), {level}).notes).length < 6;
     if (lastTiny) { const p = parts.pop(); parts.at(-1)[1] = p[1]; }
     const make = (b0, b1, kind) => {
-      const ns = slice(piece, b0, b1, {level}).notes; if (!ns.length) return;
+      const {notes: ns, len} = slice(piece, b0, b1, {level}); if (!ns.length || known.some(k => k.len === len && sameNotes(k.ns, ns))) return; known.push({ns, len});      // a written-out repeat is only learned once
       const same = level === 'full' || sameNotes(ns, slice(piece, b0, b1).notes);     // progress carries over where the versions agree
       units.push({id: `${piece.id}:${b0}-${b1}${same ? '' : '~' + level}`, pieceId: piece.id, level, b0, b1, kind, section: sec.n, title: sec.title,
         hands: [0, 1].filter(h => ns.some(n => n.h === h)).map(h => 'rl'[h]).join('')});

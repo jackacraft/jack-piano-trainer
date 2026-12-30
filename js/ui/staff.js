@@ -2,7 +2,9 @@
 import {name, isBlack} from '../core/theory.js'; import {css} from './dom.js';
 let vex = null; const load = () => vex || (vex = new Promise(res => { const s = document.createElement('script'); s.src = 'vendor/vexflow-bravura.js'; s.onload = () => res(!!globalThis.Vex?.Flow); s.onerror = () => { vex = null; s.remove(); res(false); }; document.head.append(s); }));
 const SHARP = ['c', 'c#', 'd', 'd#', 'e', 'f', 'f#', 'g', 'g#', 'a', 'a#', 'b']; let job = 0;
-export async function drawStaff(el, spec, hi = -1) {
+/** hi: which note to highlight. row: show only this row, for reading along in a small space. */
+export async function drawStaff(el, spec, hi = -1, row = -1) {
+  if (spec && row >= 0) { const before = spec.rows.slice(0, row).reduce((n, r) => n + r.filter(x => x !== '|').length, 0); spec = {...spec, rows: [spec.rows[row]]}; hi = hi >= before ? hi - before : -1; }
   const mine = ++job; el.hidden = !spec; if (!spec) return el.replaceChildren(); if (!el.firstChild) el.textContent = 'Loading the staff…'; const ok = await load(); if (mine !== job) return;
   if (!ok) { el.textContent = 'The staff could not be loaded. Check your connection and open this lesson again.'; return; }
   const VF = globalThis.Vex.Flow, W = Math.max(260, (el.clientWidth || 340) - 2), ROW = spec.names ? 132 : 112, ink = css('--moon'), hot = css('--rh'); el.replaceChildren(); const r = new VF.Renderer(el, VF.Renderer.Backends.SVG); r.resize(W, spec.rows.length * ROW + 6); const ctx = r.getContext(); ctx.setFillStyle(ink); ctx.setStrokeStyle(ink); let idx = 0;

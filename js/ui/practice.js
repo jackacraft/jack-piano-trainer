@@ -16,10 +16,10 @@ export function practiceScreen(opts) {
   const unwatch = input.watch(() => { chipText(); if (player.state === 'ready') { if (job.unit && job.stage !== 'review') fresh(); else player.arm(); } });
 
   function chipText() { const m = input.mode; chip.className = 'chip ' + m; chip.textContent = m === 'midi' ? 'Hearing you' : m === 'mic' ? 'Listening' : 'Connect piano'; }
-  function say(text, kind) { status.className = 'status ' + (kind || ''); status.replaceChildren(text || count()); }
+  function say(text, kind) { status.className = 'status ' + (kind || ''); status.replaceChildren(text ? String(text).trim() : count()); }
   const count = () => (job.need > 1 ? h('span', `${clean} of ${job.need} clean `, h('span.pips', Array.from({length: job.need}, (_, i) => h(i < clean ? 'i.on' : 'i')))) : job.help === 2 ? 'From memory' : 'Play the lit keys');
   const ask = () => (job.mode === 'time' ? 'Play any key to start the count' : player.nextWords() || 'Play the lit keys');
-  function buttons() { const demo = player.state === 'demo', run = player.state === 'run' && job.mode === 'time'; b1.textContent = job.mode === 'time' ? 'Start again' : 'Redo bar'; b2.textContent = demo || run ? 'Stop' : job.mode === 'time' ? 'Start' : 'Hear it'; b1.disabled = demo; }
+  function buttons() { const demo = player.state === 'demo', run = player.state === 'run' && job.mode === 'time'; b1.textContent = job.mode === 'time' ? 'Restart' : 'Redo bar'; b2.textContent = demo || run ? 'Stop' : job.mode === 'time' ? 'Start' : 'Hear it'; b1.disabled = demo; }
   function second() { if (player.state === 'demo' || (player.state === 'run' && job.mode === 'time')) { player.stop(); say(ask()); } else if (job.mode === 'time') { hideCard(); player.start(); } else { hideCard(); player.demo(); say('Listen', ''); } buttons(); }
   function open(j, keepCard) {
     job = j; clean = j.unit && j.stage && j.stage !== 'review' ? store.data.units[j.unit.id]?.clean || 0 : 0; goal.textContent = j.where; sub.textContent = [j.title, j.hand === 'both' || j.title.includes('hand') ? '' : j.hand === 'r' ? 'right hand' : 'left hand'].filter(Boolean).join(', '); player.load(j); chipText(); buttons(); if (!keepCard) hideCard(); say(ask()); helpBefore = 0;

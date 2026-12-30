@@ -10,10 +10,12 @@ const index = read('index.json').pieces, pieces = Object.fromEntries(index.map(p
 test('every piece is well formed, fits 61 keys and credits its source', () => {
   for (const p of Object.values(pieces)) { assert.deepEqual(problems(p, {lo: 36, hi: 96}), [], p.id); assert.ok(p.credit && p.license, p.id); }
 });
+const sig = (p, b, level) => slice(p, b, b, {level}).notes.map(n => [n.s, n.m, n.h]).join(';');
 test('units cover every bar of every section, at every level, and each can be played to the end', () => {
   for (const p of Object.values(pieces)) for (const level of ['melody', 'simple', 'full']) {
     const us = buildUnits(p, level), ids = new Set(us.map(u => u.id)); assert.equal(ids.size, us.length);
-    for (const s of p.sections) for (let b = s.b0; b <= s.b1; b++) if (slice(p, b, b, {level}).notes.length) assert.ok(us.some(u => u.b0 <= b && b <= u.b1), `${p.id} bar ${b}`);
+    const covered = new Set(us.flatMap(u => Array.from({length: u.b1 - u.b0 + 1}, (_, i) => sig(p, u.b0 + i, level))));
+    for (const s of p.sections) for (let b = s.b0; b <= s.b1; b++) if (slice(p, b, b, {level}).notes.length) assert.ok(covered.has(sig(p, b, level)), `${p.id} bar ${b}`);
     for (const u of us) for (const hand of ['both', ...u.hands]) {
       const steps = stepsOf(slice(p, u.b0, u.b1, {level, hand}).notes), j = new WaitJudge(steps); let t = 0;
       for (const s of steps) for (const n of s.notes) j.noteOn(n.m, t += 400);

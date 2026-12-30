@@ -57,7 +57,7 @@ export class WaitJudge {
 /** Keeps time: every note has its moment, and the piece does not wait. Times are in milliseconds from the first beat. */
 export class TimeJudge {
   constructor(notes, msPerTick, beatMs, {barOf = () => 1} = {}) {
-    this.beat = beatMs; this.barOf = barOf; this.win = Math.min(280, beatMs * 0.45); this.tol = Math.max(70, beatMs * 0.13);
+    this.beat = beatMs; this.barOf = barOf; this.win = Math.min(330, beatMs * 0.45); this.tol = Math.min(160, Math.max(70, beatMs * 0.13));
     this.notes = notes.map(n => ({n, at: n.s * msPerTick, dev: null})); this.extra = [];
   }
   noteOn(m, ms) {

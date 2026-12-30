@@ -22,7 +22,7 @@ export function assemble({title, composer = '', raw, barStart, bpm = 80, beat = 
   if (sections.length > 1 && sections.at(-1).b1 === sections.at(-1).b0) { sections.pop(); sections.at(-1).b1 = bars; }
   let sum = 0; const key = notes.map(n => n.slice(0, 4).join()).join(';'); for (let i = 0; i < key.length; i++) sum = (sum * 31 + key.charCodeAt(i)) >>> 0;
   const piece = {id: 'my-' + sum.toString(36), title: title || 'My piece', composer, detail: 'Added by you', beat, tempo: Math.round(bpm), practiceTempo: Math.max(30, Math.round(bpm * 0.6)), tpb: TPB, level: 'full',
-    arrangement: [note, moved ? `${moved} notes outside 61 keys were moved by an octave.` : '', 'Fingers are suggestions.'].filter(Boolean).join(' '),
+    arrangement: [note, moved ? `${moved === 1 ? '1 note' : moved + ' notes'} outside 61 keys moved by an octave.` : '', 'Fingers are suggestions.'].filter(Boolean).join(' '),
     credit: 'From a file you added. It stays on this device.', license: 'Your file', licenseUrl: '', source: '', mine: true, sections, barStart, notes};
   if (barLabels) piece.barLabels = barLabels.slice(0, bars);
   const bad = problems(piece, {lo: LO, hi: HI}); if (bad.length) throw new Error('This file could not be read: ' + bad[0] + '.');

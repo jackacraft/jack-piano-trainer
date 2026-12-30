@@ -26,7 +26,9 @@ export class Player {
   }
   get beatMs() { return 60000 / this.job.bpm; }
   get tickMs() { return this.beatMs / this.job.tpb; }
-  get countTicks() { const b = this.job.bars, len = b[b.length > 2 ? 2 : 1] - b[b.length > 2 ? 1 : 0]; return Math.max(2 * this.job.tpb, Math.min(len, 4 * this.job.tpb)); }
+  /** What the metronome ticks: the beat, or a third or half of it when the beat is too slow to feel. */
+  get pulse() { const {tpb} = this.job; if (this.beatMs < 1100) return tpb; const off = this.job.notes.filter(n => n.s % tpb), thirds = off.filter(n => n.s % 4 === 0).length; return thirds > off.length / 2 ? 4 : 6; }
+  get countTicks() { if (this.pulse < this.job.tpb) return 2 * this.job.tpb; const b = this.job.bars, len = b[b.length > 2 ? 2 : 1] - b[b.length > 2 ? 1 : 0]; return Math.max(2 * this.job.tpb, Math.min(len, 4 * this.job.tpb)); }
   listen() { if (this.mode === 'wait' && !this.judge.done) input.mic.expect(this.judge.expected, this.judge.next); else input.mic.expect([]); }
   halt() { sound.hush(); this.state = 'idle'; }
 
@@ -57,7 +59,7 @@ export class Player {
   finish() { const r = this.judge.result(); r.ms = this.mode === 'wait' ? this.last - this.first : this.job.len * this.tickMs; r.src = this.src || input.mode; r.count = this.job.notes.length; this.halt(); this.on.say?.(' ', ''); this.on.take?.(r); }
 
   /* ---------- moving about ---------- */
-  start() { sound.start(); if (this.mode !== 'time') return; this.state = 'run'; this.src = input.mode; this.t0 = performance.now() + 250 + this.countTicks * this.tickMs; this.clicked = -this.countTicks; this.sounded = -1; this.on.move?.(); }
+  start() { sound.start(); if (this.mode !== 'time') return; this.state = 'run'; this.src = input.mode; this.off0 = false; this.t0 = performance.now() + 250 + this.countTicks * this.tickMs; this.clicked = -this.countTicks; this.sounded = -1; this.on.say?.('Wait for the count', ''); this.on.move?.(); }
   restart() { this.arm(); this.on.say?.('Back to the start', ''); }
   redoBar() {
     if (this.mode === 'time' || this.state === 'demo') return this.restart(); if (this.judge.done) return; const here = this.steps[this.judge.i].t; let b = this.barIndex(here), i = this.steps.findIndex(s => s.t >= this.job.bars[b]);
@@ -88,8 +90,9 @@ export class Player {
     if (this.dirty || this.state === 'run' && this.mode === 'time' || this.state === 'demo') { this.dirty = false; this.draw(); }
   }
   roll(now) {
-    const ms = now - this.t0, t = ms / this.tickMs, ahead = t + 180 / this.tickMs, beat = this.job.tpb, at = x => sound.now + (this.t0 + x * this.tickMs - now) / 1000; this.vt = t;
-    if (this.state === 'run' && this.click) while (this.clicked <= ahead && this.clicked < this.job.len) { if (this.clicked >= t - 1) { const b = this.job.bars[this.barIndex(Math.max(0, this.clicked))]; sound.click(at(this.clicked), this.clicked < 0 ? this.clicked === -this.countTicks : this.clicked === b); } this.clicked += beat; }
+    const ms = now - this.t0, t = ms / this.tickMs, ahead = t + 180 / this.tickMs, beat = this.job.tpb, pulse = this.pulse, at = x => sound.now + (this.t0 + x * this.tickMs - now) / 1000; this.vt = t;
+    if (this.state === 'run' && this.click) while (this.clicked <= ahead && this.clicked < this.job.len) { if (this.clicked >= t - 1) { const b = this.job.bars[this.barIndex(Math.max(0, this.clicked))]; sound.click(at(this.clicked), pulse < beat ? this.clicked % beat === 0 : this.clicked < 0 ? this.clicked === -this.countTicks : this.clicked === b); } this.clicked += pulse; }
+    if (this.state === 'run' && !this.off0 && t >= -0.5) { this.off0 = true; this.on.say?.(' ', ''); }
     const voices = this.state === 'demo' ? this.job.notes : this.job.other || [];
     for (const n of voices) if (n.s > this.sounded && n.s <= ahead) sound.play(n.m, {at: at(n.s), secs: n.d * this.tickMs / 1000, vel: (this.state === 'demo' ? (n.h ? 0.55 : 0.8) : 0.3)}); this.sounded = Math.max(this.sounded, ahead);
     if (t > this.job.len + (this.state === 'demo' ? 2 : this.judge.win / this.tickMs)) { if (this.state === 'demo') { this.arm(); this.on.heard?.(); } else this.finish(); }
@@ -97,9 +100,11 @@ export class Player {
   }
   lit() {
     const marks = new Map(), put = (n, dim) => marks.set(n.m, {c: n.h ? 'l' : 'r', text: n.f ? String(n.f) : '', name: true, dim}); const help = this.state === 'demo' ? 0 : this.job.help;
-    if (this.state === 'demo' || this.mode === 'time' && this.state === 'run') { for (const n of this.job.notes) if (n.s <= this.vt + 0.5 && n.s + Math.max(1, n.d - 1.5) > this.vt) put(n); }
+    if (this.mode === 'time' && this.state === 'run' && this.vt < 0) for (const n of this.steps[0]?.notes || []) put(n);
+    else if (this.state === 'demo' || this.mode === 'time' && this.state === 'run') { for (const n of this.job.notes) if (n.s <= this.vt + 0.5 && n.s + Math.max(1, n.d - 1.5) > this.vt) put(n); }
     else if (this.mode === 'time') for (const n of this.steps[0]?.notes || []) put(n);
-    else if (!this.judge.done && this.steps.length) { const s = this.steps[this.judge.i]; if (help === 0 || this.judge.stuck || (help === 2 && this.judge.i === 0 && this.state === 'ready')) for (const n of s.notes) if (!this.judge.hits.has(n.m)) put(n); for (const m of this.judge.hits) marks.set(m, {c: 'ok', name: true}); }
+    else if (!this.judge.done && this.steps.length) { const s = this.steps[this.judge.i]; if (help === 0 || this.judge.stuck || (help === 2 && this.judge.i === 0 && this.state === 'ready')) for (const n of s.notes) if (!this.judge.hits.has(n.m)) put(n); for (const m of this.judge.hits) marks.set(m, {c: 'ok', name: true});
+      if (help === 0) for (const n of this.job.notes) if (n.s < s.t && n.s + n.d - 1 > s.t && !marks.has(n.m)) marks.set(n.m, {c: n.h ? 'l' : 'r', dim: true}); }
     for (const [m, f] of this.flash) marks.set(m, {c: f.c, name: true}); return marks;
   }
   draw() {
@@ -120,7 +125,7 @@ export class Player {
         }
         cx.globalAlpha = 1;
       }
-      if (this.mode === 'time' && this.state === 'run' && this.vt < 0) { const k = Math.ceil(-this.vt / job.tpb), n = Math.round(this.countTicks / job.tpb); cx.fillStyle = col.moon; cx.font = `500 ${Math.min(90, base * 0.4)}px "Bodoni Moda", serif`; cx.fillText(String(Math.max(1, Math.min(n, n - k + 1))), W / 2, base * 0.4); }
+      if (this.mode === 'time' && this.state === 'run' && this.vt < 0) { const u = this.pulse, k = Math.ceil(-this.vt / u), all = Math.round(this.countTicks / u), n = u < job.tpb ? job.tpb / u : all; cx.fillStyle = col.moon; cx.font = `500 ${Math.min(90, base * 0.4)}px "Bodoni Moda", serif`; cx.fillText(String(Math.max(0, Math.min(all - 1, all - k)) % n + 1), W / 2, base * 0.4); }
       cx.restore(); cx.fillStyle = col.r; cx.globalAlpha = 0.7; cx.fillRect(0, base + 1, W, 2); cx.globalAlpha = 1;
     }
     drawKeys(cx, G, H - KH, KH, {marks: this.lit(), down: input.down, col});
