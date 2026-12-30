@@ -15,9 +15,9 @@ export function runSession(ctx) {
   }
   const skipped = new Set(), skipFor = it => skipped.add(it.id);
   /** When something new is finished early, carry on along the path while there is time. */
-  function follow(b, left) { if (b.kind !== 'new' || left < 90000) return null; const n = ctx.path.find(x => !isDone(x, store.data) && !skipped.has(x.id) && x.id !== b.item.id); return n ? {kind: 'new', item: n, minutes: left / 60000} : null; }
+  function follow(b, left) { if (b.kind !== 'new' || left < 90000) return null; const n = ctx.path.find(x => x.type !== 'win' && !isDone(x, store.data) && !skipped.has(x.id) && x.id !== b.item.id); return n ? {kind: 'new', item: n, minutes: left / 60000} : null; }
   function jobFor(b) {
-    const it = b.item; if (b.kind === 'warmup') return warmupJob(it.lesson); if (b.kind === 'win') return winJob(ctx.pieces[it.pieceId], it); if (b.kind === 'fix') return ctx.pieces[b.spot.pieceId] ? barJob(ctx.pieces[b.spot.pieceId], b.spot.level, b.spot.bar, b.spot.hand) : null; if (it.type === 'lesson') return null;
+    const it = b.item; if (b.kind === 'warmup') return warmupJob(it.lesson); if (it?.type === 'win') return winJob(ctx.pieces[it.pieceId], it); if (b.kind === 'fix') return ctx.pieces[b.spot.pieceId] ? barJob(ctx.pieces[b.spot.pieceId], b.spot.level, b.spot.bar, b.spot.hand) : null; if (it.type === 'lesson') return null;
     const p = ctx.pieces[it.unit.pieceId], u = it.unit; return b.kind === 'review' ? reviewJob(p, u) : b.kind === 'finish' ? throughJob(p, u.level, u.b0, u.b1) : unitJob(p, u, store.data.units[u.id], input.canTime || input.mode === 'none');
   }
   function end() {
