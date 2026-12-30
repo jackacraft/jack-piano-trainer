@@ -1,0 +1,44 @@
+{
+ "pieces": [
+  {
+   "id": "moonlight",
+   "title": "Moonlight Sonata",
+   "composer": "Ludwig van Beethoven",
+   "detail": "Op. 27 No. 2, first movement",
+   "bars": 69,
+   "grade": "Hard"
+  },
+  {
+   "id": "fur-elise",
+   "title": "Für Elise",
+   "composer": "Ludwig van Beethoven",
+   "detail": "Bagatelle in A minor, WoO 59",
+   "bars": 106,
+   "grade": "Medium to hard"
+  },
+  {
+   "id": "minuet-in-g",
+   "title": "Minuet in G",
+   "composer": "Christian Petzold",
+   "detail": "BWV Anh. 114, long credited to J. S. Bach",
+   "bars": 32,
+   "grade": "Easy to medium"
+  },
+  {
+   "id": "schumann-melody",
+   "title": "Melody",
+   "composer": "Robert Schumann",
+   "detail": "Album for the Young, Op. 68 No. 1",
+   "bars": 20,
+   "grade": "Easy"
+  },
+  {
+   "id": "ode-to-joy",
+   "title": "Ode to Joy",
+   "composer": "Ludwig van Beethoven",
+   "detail": "The opening tune, right hand",
+   "bars": 4,
+   "grade": "First tune"
+  }
+ ]
+}
