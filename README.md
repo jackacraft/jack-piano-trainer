@@ -8,6 +8,7 @@ Pick a piece. Every day the app plans one short session: warm up, check somethin
 
 - **Help that fades.** Lit keys, then letters only, then just the bar number. It comes back when you get stuck.
 - **Learned, then proven.** A part is learned after clean takes from memory. It is proven only when it still works on a later day.
+- **Always a way on.** The bars before and after are one tap away, with the steps left on these bars between them.
 - **No cable, no problem.** Step through with Next note and judge your own takes, or just look around: that never counts as learned.
 - **A path, not a library.** Lessons and easier pieces are mixed in just before the bars that need them.
 - **Your own music.** Add a MIDI or MusicXML file. It stays on your device.

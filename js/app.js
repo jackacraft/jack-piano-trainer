@@ -1,6 +1,6 @@
 // Start-up, page switching and the few actions that touch everything.
-import {$, h, sheet} from './ui/dom.js'; import {store, pieces as shelf} from './io/store.js'; import {input} from './io/input.js'; import {sound} from './io/sound.js'; import {buildUnits, problems} from './core/piece.js'; import {buildPath, planSession} from './core/planner.js'; import {dayKey} from './core/progress.js'; import {readFile} from './core/importer.js';
-import * as pages from './ui/pages.js'; import {runSession} from './ui/session.js'; import {practiceScreen} from './ui/practice.js'; import {lessonScreen} from './ui/lesson.js'; import {unitJob, reviewJob, throughJob, ready} from './ui/jobs.js'; import {isDue} from './core/progress.js';
+import {$, h, sheet} from './ui/dom.js'; import {store, pieces as shelf} from './io/store.js'; import {input} from './io/input.js'; import {sound} from './io/sound.js'; import {barsText, buildUnits, problems} from './core/piece.js'; import {buildPath, planSession} from './core/planner.js'; import {dayKey} from './core/progress.js'; import {readFile} from './core/importer.js';
+import * as pages from './ui/pages.js'; import {runSession} from './ui/session.js'; import {practiceScreen} from './ui/practice.js'; import {lessonScreen} from './ui/lesson.js'; import {partJob, throughJob} from './ui/jobs.js';
 const main = $('#main'), nav = $('#nav'); let current = null, session = null, returnTo = 'today';
 const app = {
   index: [], pieces: {},
@@ -10,7 +10,7 @@ const app = {
   render() { route(); },
   setGoal(id) { store.data.goal = id; store.save(); navigator.storage?.persist?.().catch(() => {}); this.go('today'); this.render(); },
   async start(plan) { sound.start(); if (input.mode === 'none' && store.data.input === 'mic') await input.mic.start(); if (input.mode === 'none' && !this.asked) { this.asked = true; returnTo = 'go'; this.starting = true; return this.go('connect'); } this.starting = false; const m = this.model(); play(end => runSession({blocks: plan || m.plan, path: m.path, pieces: this.pieces, mount: el => mount(el, true), onConnect: pause, onEnd: end})); },
-  practiseUnit(p, u) { const st = store.data.units[u.id], job = st?.learned ? (isDue(st, dayKey()) ? reviewJob(p, u) : throughJob(p, u.level, u.b0, u.b1)) : unitJob(p, u, st, input.canTime || input.mode === 'none'); const us = buildUnits(p, u.level), next = us[us.findIndex(x => x.id === u.id) + 1]; single(job, 'piece/' + p.id, next && (() => this.practiseUnit(p, next))); },
+  practiseUnit(p, u) { const us = buildUnits(p, u.level); single(partJob(p, u, store.data.units[u.id], input.canTime || input.mode === 'none', dayKey()), 'piece/' + p.id, {at: u, after: x => us[us.findIndex(y => y.id === x.id) + 1], open: x => this.practiseUnit(p, x)}); },
   playThrough(p, level) { single(throughJob(p, level, 1, p.barStart.length - 1), 'piece/' + p.id); },
   openLesson(id) { sound.start(); play(end => { const s = lessonScreen({id, onDone: end, onExit: end}); mount(s.el, true); return s; }, 'lessons'); },
   async importFile(file, asGoal) {
@@ -25,8 +25,8 @@ const app = {
 };
 /** Full-screen playing. Back on the phone leaves it like the ✕ does. */
 function play(begin, home = 'today') { current?.destroy?.(); session = {home, paused: null}; current = {destroy() { const s = session; session = null; s?.run?.destroy(); }}; if (location.hash !== '#/practice') { quiet = true; location.hash = '#/practice'; } nav.hidden = true; session.run = begin(() => { session = null; current = null; app.go(home); }); }
-/** next: opens the part after this one, for moving through a piece without the daily plan. */
-const single = (job, home, next) => { sound.start(); play(end => { const s = practiceScreen({job, onDone: why => (next && why !== 'done' ? next() : end()), onExit: end, onConnect: pause, doneLabel: 'Done', nextLabel: () => (next ? 'Next part' : 'Done'), skipLabel: next ? 'Next part' : 'Close'}); mount(s.el, true); return s; }, home); };
+/** walk: {at, after(unit), open(unit)}, for moving through a piece without the daily plan. */
+const single = (job, home, walk) => { sound.start(); let at = walk?.at; const next = () => at && walk.after(at), label = () => { const n = next(); return n ? `Next: ${barsText(job.piece, n.b0, n.b1)}` : 'Done'; }; play(end => { const s = practiceScreen({job, roam: true, onMove: u => { at = u; }, onDone: why => (next() && why !== 'done' ? walk.open(next()) : end()), onExit: end, onConnect: pause, doneLabel: 'Done', nextLabel: label, get skipLabel() { return next() ? 'Next part' : 'Close'; }}); mount(s.el, true); return s; }, home); };
 function pause() { if (!session) return; const s = session, cur = s.run?.cur || s.run; cur?.player?.stop?.(); s.paused = main.firstElementChild; const c = pages.connectPage(app); current = {destroy() { c.destroy(); }}; mount(c.el, true); }
 function mount(el, full) { nav.hidden = !!full; document.body.classList.toggle('full', !!full); main.replaceChildren(el); scrollTo(0, 0); }
 let quiet = false;
