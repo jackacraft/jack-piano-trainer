@@ -9,7 +9,7 @@ const app = {
   back() { if (session?.paused) { const el = session.paused; session.paused = null; current?.destroy?.(); current = {destroy() { session?.run?.destroy(); session = null; }}; mount(el, true); history.replaceState(null, '', '#/practice'); return; } this.go(returnTo); },
   render() { route(); },
   setGoal(id) { store.data.goal = id; store.save(); navigator.storage?.persist?.().catch(() => {}); this.go('today'); this.render(); },
-  start(plan) { sound.start(); if (input.mode === 'none' && !this.asked) { this.asked = true; returnTo = 'go'; this.starting = true; return this.go('connect'); } const m = this.model(); play(end => runSession({blocks: plan || m.plan, path: m.path, pieces: this.pieces, mount: el => mount(el, true), onConnect: pause, onEnd: end})); },
+  start(plan) { sound.start(); if (input.mode === 'none' && !this.asked) { this.asked = true; returnTo = 'go'; this.starting = true; return this.go('connect'); } this.starting = false; const m = this.model(); play(end => runSession({blocks: plan || m.plan, path: m.path, pieces: this.pieces, mount: el => mount(el, true), onConnect: pause, onEnd: end})); },
   practiseUnit(p, u) { const st = store.data.units[u.id], job = st?.learned ? (isDue(st, dayKey()) ? reviewJob(p, u) : throughJob(p, u.level, u.b0, u.b1)) : unitJob(p, u, st, input.canTime || input.mode === 'none'); single(job, 'piece/' + p.id); },
   playThrough(p, level) { single(throughJob(p, level, 1, p.barStart.length - 1), 'piece/' + p.id); },
   openLesson(id) { sound.start(); play(end => { const s = lessonScreen({id, onDone: end, onExit: end}); mount(s.el, true); return s; }, 'lessons'); },
@@ -24,7 +24,7 @@ const app = {
   get session() { return session?.run; }, input, store, sound,
 };
 /** Full-screen playing. Back on the phone leaves it like the ✕ does. */
-function play(begin, home = 'today') { session = {home, paused: null}; current?.destroy?.(); current = {destroy() { const s = session; session = null; s?.run?.destroy(); }}; if (location.hash !== '#/practice') { quiet = true; location.hash = '#/practice'; } nav.hidden = true; session.run = begin(() => { session = null; current = null; app.go(home); }); }
+function play(begin, home = 'today') { current?.destroy?.(); session = {home, paused: null}; current = {destroy() { const s = session; session = null; s?.run?.destroy(); }}; if (location.hash !== '#/practice') { quiet = true; location.hash = '#/practice'; } nav.hidden = true; session.run = begin(() => { session = null; current = null; app.go(home); }); }
 const single = (job, home) => { sound.start(); play(end => { const s = practiceScreen({job, onDone: end, onExit: end, onConnect: pause, doneLabel: 'Done', nextLabel: () => 'Done'}); mount(s.el, true); return s; }, home); };
 function pause() { if (!session) return; const s = session, cur = s.run?.cur || s.run; cur?.player?.stop?.(); s.paused = main.firstElementChild; const c = pages.connectPage(app); current = {destroy() { c.destroy(); }}; mount(c.el, true); }
 function mount(el, full) { nav.hidden = !!full; document.body.classList.toggle('full', !!full); main.replaceChildren(el); scrollTo(0, 0); }

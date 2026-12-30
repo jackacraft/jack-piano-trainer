@@ -1,5 +1,5 @@
 // Builds the path towards a piece and today's session. Pure: everything it needs is passed in.
-import {buildUnits} from './piece.js';
+import {buildUnits, slice} from './piece.js';
 import {isDue, stagesOf} from './progress.js';
 
 /** Lessons and stepping stones placed just before the bars that need them. `goal: n` means the next n units of the piece itself. */
@@ -14,7 +14,7 @@ const GENERIC = [{win: true}, {lesson: 101}, {lesson: 102}, {lesson: 103}, {less
 export function buildPath(goal, level, pieces) {
   const units = buildUnits(goal, level), path = []; let g = 0;
   for (const r of RECIPES[goal.id] || GENERIC) {
-    if (r.win) { const u = units[0], b1 = Math.min(u.b1, u.b0 + 1); path.push({type: 'win', id: 'win:' + goal.id, pieceId: goal.id, level, b0: u.b0, b1, hand: u.hands[0]}); }
+    if (r.win) { const u = units[0]; let b1 = Math.min(u.b1, u.b0 + 1); while (b1 < u.b1 && slice(goal, u.b0, b1, {level, hand: u.hands[0]}).notes.length < 4) b1++; path.push({type: 'win', id: 'win:' + goal.id, pieceId: goal.id, level, b0: u.b0, b1, hand: u.hands[0]}); }
     else if (r.lesson) path.push({type: 'lesson', id: 'lesson:' + r.lesson, lesson: r.lesson});
     else if (r.goal) for (const u of units.slice(g, g += r.goal)) path.push({type: 'unit', id: u.id, unit: u});
     else if (r.piece && r.piece !== goal.id && pieces[r.piece]) {

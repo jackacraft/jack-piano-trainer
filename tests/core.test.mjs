@@ -4,6 +4,7 @@ import {fingerPiece, fingerHand} from '../js/core/fingering.js';
 import {WaitJudge, TimeJudge, worst} from '../js/core/judge.js';
 import {applyTake, stagesOf, stageOf, STAGES, addDays, isDue, fraction} from '../js/core/progress.js';
 import {buildPath, nextItem, planSession, weakSpots, isDone} from '../js/core/planner.js';
+import {makeJob, winJob} from '../js/ui/jobs.js'; import {keyRange} from '../js/ui/keys.js'; import {readMidi} from '../js/core/importer.js';
 const read = f => JSON.parse(fs.readFileSync(new URL('../pieces/' + f, import.meta.url)));
 const index = read('index.json').pieces, pieces = Object.fromEntries(index.map(p => [p.id, read(p.id + '.json')]));
 
@@ -86,4 +87,14 @@ test('sessions: day one starts with the win; later days review, fix, learn and e
 test('a weak spot is forgotten after a clean take over the same bar', () => {
   const bad = {pieceId: 'a', level: 'full', b0: 1, b1: 4, hand: 'both', clean: false, bars: {2: {r: {wrong: 3, missed: 0, late: 0, early: 0}}}};
   assert.equal(weakSpots([bad]).length, 1); assert.equal(weakSpots([bad, {...bad, clean: true, bars: {}}]).length, 0);
+});
+test('asking for a hand that rests in these bars gives both hands, never an empty screen', () => {
+  const p = structuredClone(pieces['fur-elise']), b = p.barStart.findIndex((t, i) => i < p.barStart.length - 1 && slice(p, i + 1, i + 1).notes.length && !slice(p, i + 1, i + 1, {hand: 'l'}).notes.length) + 1; assert.ok(b > 0);
+  const j = makeJob({piece: p, level: 'full', b0: b, b1: b, hand: 'l'}); assert.equal(j.hand, 'both'); assert.ok(j.notes.length); assert.ok(keyRange([]).hi > keyRange([]).lo);
+});
+test('the first thing played has notes in it, for every piece', () => { for (const id in pieces) { const w = buildPath(pieces[id], pieces[id].level, pieces)[0]; assert.ok(winJob(structuredClone(pieces[id]), w).notes.length >= 4, id); } });
+test('key windows cover their notes and never leave the keyboard', () => { for (let a = 36; a <= 96; a++) for (let b = a; b <= 96; b++) { const r = keyRange([a, b]); assert.ok(r.lo <= a && r.hi >= b && r.lo >= 36 && r.hi <= 96, `${a} ${b} ${JSON.stringify(r)}`); } });
+test('a two-track MIDI file becomes a piece with two hands', () => {
+  const trk = ev => [77, 84, 114, 107, 0, 0, 0, ev.length + 4, ...ev, 0, 255, 47, 0], one = (m, ch) => [0, 0x90 | ch, m, 80, 96, 0x80 | ch, m, 0], file = new Uint8Array([77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96, ...trk([...one(48, 1), ...one(43, 1)]), ...trk([...one(72, 0), ...one(100, 0)])]);
+  const p = readMidi(file, 'my_song.mid'); assert.equal(p.title, 'my song'); assert.deepEqual(p.notes.map(n => n.slice(0, 4)), [[0, 12, 48, 1], [0, 12, 72, 0], [12, 12, 43, 1], [12, 12, 88, 0]]); assert.throws(() => readMidi(new Uint8Array(20)), /not a MIDI/);
 });

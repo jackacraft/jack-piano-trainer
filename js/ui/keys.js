@@ -2,7 +2,7 @@
 import {name, isBlack} from '../core/theory.js'; import {css} from './dom.js';
 const START = [0, 5], END = [4, 11];                                 // windows begin at C or F and end at E or B, so the black-key groups stay whole
 export function keyRange(midis, minWhites = 14, lo = 36, hi = 96) {
-  let a = Math.min(...midis), b = Math.max(...midis); while (!START.includes(a % 12)) a--; while (!END.includes(b % 12) && b < hi) b++;
+  if (!midis.length) midis = [60, 72]; let a = Math.min(...midis), b = Math.max(...midis); while (!START.includes(a % 12)) a--; while (!END.includes(b % 12) && b < hi) b++;
   const whites = () => { let n = 0; for (let m = a; m <= b; m++) if (!isBlack(m)) n++; return n; };
   for (let up = true; whites() < minWhites; up = !up) { if (up && b < hi - 1) { do b++; while (!END.includes(b % 12)); } else if (a > lo) { do a--; while (!START.includes(a % 12)); } else if (b < hi - 1) { do b++; while (!END.includes(b % 12)); } else break; }
   return {lo: a, hi: b};

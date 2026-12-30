@@ -6,10 +6,12 @@ export function ready(piece) { if (!fingered.has(piece)) { fingerPiece(piece); f
 
 /** spec: {piece, level, b0, b1, hand, mode, help, need, title, say, stage, unit, bpm} */
 export function makeJob(spec) {
-  const p = ready(spec.piece), {b0, b1} = spec, hand = spec.hand || 'both', cut = slice(p, b0, b1, {level: spec.level, hand}), t0 = p.barStart[b0 - 1];
+  const p = ready(spec.piece), {b0, b1} = spec; let hand = spec.hand || 'both', cut = slice(p, b0, b1, {level: spec.level, hand});
+  if (!cut.notes.length && hand !== 'both') { hand = 'both'; cut = slice(p, b0, b1, {level: spec.level}); }      // that hand rests here
+  const t0 = p.barStart[b0 - 1];
   const other = hand === 'both' ? null : slice(p, b0, b1, {level: spec.level, hand: hand === 'r' ? 'l' : 'r'}).notes;
   return {need: 1, help: 0, mode: 'wait', ...spec, hand, notes: cut.notes, len: cut.len, tpb: p.tpb, other, first: b0, bars: p.barStart.slice(b0 - 1, b1 + 1).map(t => t - t0), barName: i => `bar ${barName(p, Math.min(b1, b0 + i))}`, bpm: spec.bpm || p.practiceTempo, labels: p.labels,
-    where: p.drill ? p.title : `${p.title}, ${barsText(p, b0, b1)}`};
+    where: p.drill ? p.title : barsText(p, b0, b1).replace(/^b/, 'B')};
 }
 const pace = (p, share) => Math.max(20, Math.round(p.practiceTempo * share));
 export function unitJob(piece, unit, st, canTime) {

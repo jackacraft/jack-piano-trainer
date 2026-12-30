@@ -29,6 +29,7 @@ Plain HTML, CSS and JavaScript modules. No framework and no build step beyond th
 npm start        # http://localhost:8000
 npm test         # needs Node 22 or later
 npm run build    # rewrites sw.js; run after any change to a published file
+python3 tests/browser/run.py   # plays the app with a simulated piano; see the file for setup
 ```
 
 | Folder | What is in it |

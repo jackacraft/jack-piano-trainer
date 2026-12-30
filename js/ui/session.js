@@ -1,16 +1,16 @@
 // Runs today's blocks one after another, so there is never a choice to make between them.
 import {h, minutes} from './dom.js'; import {store} from '../io/store.js'; import {input} from '../io/input.js'; import {dayKey, stageOf} from '../core/progress.js'; import {nextItem, isDone} from '../core/planner.js'; import {barsText} from '../core/piece.js';
-import {practiceScreen} from './practice.js'; import {lessonScreen, warmupJob} from './lesson.js'; import {unitJob, reviewJob, barJob, winJob, throughJob} from './jobs.js';
+import {LESSONS} from '../data/course.js'; import {practiceScreen} from './practice.js'; import {lessonScreen, warmupJob} from './lesson.js'; import {unitJob, reviewJob, barJob, winJob, throughJob} from './jobs.js';
 
 /** ctx: {blocks, path, pieces, mount(el), onConnect(resume), onEnd()} */
 export function runSession(ctx) {
-  const day = dayKey(), before = {...(store.data.days[day] || {ms: 0, notes: 0})}, learned = [], proven = [], slipped = []; let k = -1, cur = null, began = 0, over = false;
+  const day = dayKey(), before = {...(store.data.days[day] || {ms: 0, notes: 0})}, learned = [], proven = [], slipped = [], lessons = []; let k = -1, cur = null, began = 0, over = false;
   const blocks = [...ctx.blocks], NAMES = {warmup: 'warm up', review: 'a quick check', fix: 'a tricky bar', new: 'something new', finish: 'finish with something you know', win: 'the opening'};
   function go() {
     cur?.destroy(); cur = null; k++; const b = blocks[k]; if (!b) return end(); began = performance.now(); const left = () => b.minutes * 60000 - (performance.now() - began), nextLabel = () => { const n = follow(b, left()) || blocks[k + 1]; return n ? `Next: ${NAMES[n.kind]}` : 'Finish'; };
     const done = why => { const it = b.item; if (why === 'learned') learned.push(it); if (why === 'proven') proven.push(it); if (why === 'slipped') slipped.push(it); if (why === 'skip' && b.kind === 'new' && it.type === 'unit' && !store.data.units[it.id]?.learned) skipFor(it); const f = why === 'time' || (why === 'skip' && b.kind !== 'new') ? null : follow(b, left()); if (f) blocks.splice(k + 1, 0, f); go(); };
     const common = {onDone: done, onExit: () => { cur = null; end(); }, onConnect: () => ctx.onConnect(), nextLabel, doneLabel: nextLabel()}, steps = h('div.progress', blocks.map((x, i) => h(i < k ? 'i.done' : i === k ? 'i.now' : 'i')));
-    const job = jobFor(b); if (b.item?.type === 'lesson' && b.kind !== 'warmup') cur = lessonScreen({id: b.item.lesson, onDone: () => done('done'), onExit: common.onExit, doneLabel: blocks[k + 1] ? 'Finish lesson' : 'Finish lesson'}); else if (!job) return go(); else cur = practiceScreen({...common, job, canSkip: b.kind !== 'win', late: () => b.kind === 'new' && left() < 0});
+    const job = jobFor(b); if (b.item?.type === 'lesson' && b.kind !== 'warmup') cur = lessonScreen({id: b.item.lesson, onDone: () => { lessons.push(LESSONS.find(l => l.id === b.item.lesson).title); done('done'); }, onExit: common.onExit}); else if (!job) return go(); else cur = practiceScreen({...common, job, canSkip: b.kind !== 'win', late: () => b.kind === 'new' && left() < 0});
     cur.el.prepend(steps); ctx.mount(cur.el);
   }
   const skipped = new Set(), skipFor = it => skipped.add(it.id);
@@ -23,7 +23,7 @@ export function runSession(ctx) {
   function end() {
     if (over) return; over = true; const now = store.data.days[day] || {ms: 0, notes: 0}, ms = now.ms - before.ms, notes = now.notes - before.notes; if (!ms && !notes) return ctx.onEnd();
     const bars = u => barsText(ctx.pieces[u.pieceId], u.b0, u.b1), names = l => l.map(x => `${ctx.pieces[x.unit.pieceId].title}, ${bars(x.unit)}`).join('; '), next = nextItem(ctx.path, store.data);
-    ctx.mount(h('section.summary', h('h1', 'That is today done.'), h('p.lead', `${minutes(ms)} of playing${notes ? `, ${notes} notes` : ''}.`), h('ul.plain', proven.length ? h('li', h('b', 'Proven: '), names(proven)) : '', learned.length ? h('li', h('b', 'Learned: '), names(learned), '. I will check it tomorrow.') : '', slipped.length ? h('li', h('b', 'Back tomorrow: '), names(slipped)) : '', next?.type === 'unit' && store.data.units[next.id]?.stage ? h('li', h('b', 'Part way: '), `${bars(next.unit)}. Next up: ${stageOf(next.unit, store.data.units[next.id], {canTime: input.canTime})?.title.toLowerCase() || 'done'}.`) : ''),
+    ctx.mount(h('section.summary', h('h1', 'That is today done.'), h('p.lead', `${minutes(ms)} of playing${notes ? `, ${notes} notes` : ''}.`), h('ul.plain', lessons.length ? h('li', h('b', lessons.length === 1 ? 'Lesson: ' : 'Lessons: '), lessons.join(', '), '.') : '', proven.length ? h('li', h('b', 'Proven: '), names(proven)) : '', learned.length ? h('li', h('b', 'Learned: '), names(learned), '. I will check it tomorrow.') : '', slipped.length ? h('li', h('b', 'Back tomorrow: '), names(slipped)) : '', next?.type === 'unit' && store.data.units[next.id]?.stage ? h('li', h('b', 'Part way: '), `${bars(next.unit)}. Next up: ${stageOf(next.unit, store.data.units[next.id], {canTime: input.canTime})?.title.toLowerCase() || 'done'}.`) : ''),
       h('p', 'Stop here if you can. Sleep does part of the work.'), h('button.btn.primary', {onclick: ctx.onEnd}, 'Done')));
   }
   go(); return {destroy() { over = true; cur?.destroy(); }, get cur() { return cur; }, get block() { return blocks[k]; }, blocks};

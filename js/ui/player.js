@@ -19,7 +19,7 @@ export class Player {
   get mode() { return this.job.mode; }
   barIndex(t) { let i = 0; while (i + 1 < this.job.bars.length && this.job.bars[i + 1] <= t) i++; return i; }
   arm() {
-    this.halt(); const barOf = t => this.job.first + this.barIndex(t); this.flash.clear(); this.t0 = 0; this.first = 0; this.last = 0;
+    if (!this.job) return; this.halt(); const barOf = t => this.job.first + this.barIndex(t); this.flash.clear(); this.t0 = 0; this.first = 0; this.last = 0;
     if (this.mode === 'time') { this.judge = new TimeJudge(this.job.notes, this.tickMs, this.beatMs, {barOf}); this.vt = -this.countTicks; }
     else { this.judge = new WaitJudge(this.steps, {barOf, canHearWrong: input.mode !== 'mic'}); this.vt = this.steps[0]?.t || 0; }
     this.state = 'ready'; this.listen(); this.on.move?.(); this.dirty = true;
@@ -59,13 +59,13 @@ export class Player {
   finish() { const r = this.judge.result(); r.ms = this.mode === 'wait' ? this.last - this.first : this.job.len * this.tickMs; r.src = this.src || input.mode; r.count = this.job.notes.length; this.halt(); this.on.say?.(' ', ''); this.on.take?.(r); }
 
   /* ---------- moving about ---------- */
-  start() { sound.start(); if (this.mode !== 'time') return; this.state = 'run'; this.src = input.mode; this.off0 = false; this.t0 = performance.now() + 250 + this.countTicks * this.tickMs; this.clicked = -this.countTicks; this.sounded = -1; this.on.say?.('Wait for the count', ''); this.on.move?.(); }
-  restart() { this.arm(); this.on.say?.('Back to the start', ''); }
+  start() { sound.start(); if (!this.job || this.mode !== 'time') return; this.state = 'run'; this.src = input.mode; this.off0 = false; this.t0 = performance.now() + 250 + this.countTicks * this.tickMs; this.clicked = -this.countTicks; this.sounded = -1; this.on.say?.('Wait for the count', ''); this.on.move?.(); }
+  restart() { if (!this.job) return; this.arm(); this.on.say?.('Back to the start', ''); }
   redoBar() {
-    if (this.mode === 'time' || this.state === 'demo') return this.restart(); if (this.judge.done) return; const here = this.steps[this.judge.i].t; let b = this.barIndex(here), i = this.steps.findIndex(s => s.t >= this.job.bars[b]);
+    if (!this.job) return; if (this.mode === 'time' || this.state === 'demo') return this.restart(); if (this.judge.done) return; const here = this.steps[this.judge.i].t; let b = this.barIndex(here), i = this.steps.findIndex(s => s.t >= this.job.bars[b]);
     if (i >= this.judge.i - 1 && b > 0) i = this.steps.findIndex(s => s.t >= this.job.bars[b - 1]); this.judge.rewind(Math.max(0, i)); this.last = performance.now(); this.listen(); this.on.move?.(); this.on.say?.(`Back to ${this.job.barName(this.barIndex(this.steps[this.judge.i].t))}`, '');
   }
-  demo() { sound.start(); this.halt(); this.state = 'demo'; this.t0 = performance.now() + 350; this.sounded = -1; input.mic.mute(this.job.len * this.tickMs + 900); this.on.move?.(); }
+  demo() { if (!this.job) return; sound.start(); this.halt(); this.state = 'demo'; this.t0 = performance.now() + 350; this.sounded = -1; input.mic.mute(this.job.len * this.tickMs + 900); this.on.move?.(); }
   stop() { this.arm(); input.mic.deaf = 0; }
 
   /* ---------- drawing ---------- */
